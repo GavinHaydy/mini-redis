@@ -75,17 +75,18 @@ fn execute_command(
         None
     };
 
-    let mut db = db.lock().unwrap();
+    let response = {
+        let mut db = db.lock().unwrap();
 
-    let response = match command.execute(
-        &mut db,
-        client_state,
-        clients_snapshot.as_ref(),
-    ) {
-        Ok(response) => response,
-        Err(e) => RespValue::Error(e),
+        match command.execute(
+            &mut  db,
+            client_state,
+            clients_snapshot.as_ref(),
+        ) {
+            Ok(response) => response,
+            Err(e) => RespValue::Error(e)
+        }
     };
-
     clients.update(client_state);
 
     response
