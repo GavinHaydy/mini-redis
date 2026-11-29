@@ -142,7 +142,6 @@ fn handle_client(
                         }
                     };
 
-                    clients.register(client_state.clone());
 
                     let response = execute_command(
                         command,
