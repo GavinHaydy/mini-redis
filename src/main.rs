@@ -69,8 +69,7 @@ fn execute_command(
     );
 
     let clients_snapshot = if need_clients {
-        clients.update(client_state);
-        Some(clients.snapshot())
+        Some(clients.snapshot_with_updated(client_state))
     } else {
         None
     };

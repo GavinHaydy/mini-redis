@@ -36,6 +36,18 @@ impl ClientManager {
         let mut clients = self.clients.lock().unwrap();
         clients.remove(&client_id);
     }
+
+    pub fn snapshot_with_updated(
+        &self,
+        client: &ClientState,
+    ) -> HashMap<u64, ClientState> {
+        let mut clients = self.clients.lock().unwrap();
+
+        clients.insert(client.id, client.clone());
+
+        clients.clone()
+    }
+    
 }
 
 
