@@ -185,18 +185,18 @@ fn main() {
         loop {
             sleep(Duration::from_secs(1));
 
-            let mut db = match cleanup_db.lock(){
-                Ok(db) => db,
-                Err(err) => {
-                    eprintln!("Cleanup thread: failed to lock DB: {err}");
-                    break;
-                }
+            let remove = {
+                let mut db = match cleanup_db.lock() {
+                    Ok(db) => db,
+                    Err(err) => {
+                        eprintln!("Cleanup thread: failed to lock DB: {err}");
+                        break ;
+                    }
+                };
+                cleanup_expired(&mut  db)
             };
-
-            let removed = cleanup_expired(&mut db);
-
-            if removed > 0 {
-                println!("Cleaned up {} expired keys", removed);
+            if remove > 0 {
+                println!("Cleaned up {}  expired keys", remove);
             }
         }
     });
