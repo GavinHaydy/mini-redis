@@ -74,18 +74,30 @@ fn execute_command(
         None
     };
 
-    let response = {
-        let mut db = db.lock().unwrap();
 
-        match command.execute(
-            &mut  db,
-            client_state,
-            clients_snapshot.as_ref(),
-        ) {
-            Ok(response) => response,
-            Err(e) => RespValue::Error(e)
+    let response = {
+        match db.lock(){
+            Ok(mut db) => {
+                match command.execute(
+                    &mut db,
+                    client_state,
+                    clients_snapshot.as_ref(),
+                ){
+                    Ok(response) => response,
+                    Err(e) => RespValue::Error(e),
+                }
+            }
+            Err(err) => {
+                eprintln!("Database mutex poisoned: {err}");
+
+                RespValue::Error(
+                    "Err database is unavailable (mutex poisoned)".to_string()
+                )
+            }
         }
     };
+
+
     clients.update(client_state);
 
     response
