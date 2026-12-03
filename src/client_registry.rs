@@ -4,6 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::command::ClientState;
 
+#[derive(Debug)]
+pub enum ClientManagerError {
+    Poisoned,
+}
+
 #[derive(Clone)]
 pub struct ClientManager {
     clients: Arc<Mutex<HashMap<u64, ClientState>>>,
