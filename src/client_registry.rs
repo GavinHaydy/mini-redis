@@ -35,16 +35,7 @@ impl ClientManager {
 
         Ok(())
     }
-
-    pub fn snapshot(&self) -> Result<HashMap<u64, ClientState>, String> {
-        match self.clients.lock() {
-            Ok(clients) => Ok(clients.clone()),
-            Err(err) => Err(format!(
-                "ClientManager: failed to get snapshot: {}",
-                err
-            ))
-        }
-    }
+    
 
     pub fn remove(&self, client_id: u64) -> Result<(), String> {
         let mut clients = self.clients.lock().map_err(|err| {
