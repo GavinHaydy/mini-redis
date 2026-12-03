@@ -69,7 +69,12 @@ fn execute_command(
     );
 
     let clients_snapshot = if need_clients {
-        Some(clients.snapshot_with_updated(client_state))
+        match clients.snapshot_with_updated(client_state) {
+            Ok(snapshot) => Some(snapshot),
+            Err(err) => {
+                return RespValue::Error(format!("ERR {}", err));
+            }
+        }
     } else {
         None
     };
