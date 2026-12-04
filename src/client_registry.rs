@@ -48,9 +48,12 @@ impl ClientManager {
     }
     
 
-    pub fn remove(&self, client_id: u64) -> Result<(), String> {
-        let mut clients = self.clients.lock().map_err(|err| {
-            format!("ClientManager: failed to remove client: {}", err)
+    pub fn remove(
+        &self,
+        client_id: u64,
+    ) -> Result<(), ClientManagerError> {
+        let mut clients = self.clients.lock().map_err(|_| {
+            ClientManagerError::Poisoned
         })?;
 
         clients.remove(&client_id);
@@ -61,12 +64,13 @@ impl ClientManager {
     pub fn snapshot_with_updated(
         &self,
         client: &ClientState,
-    ) -> Result<HashMap<u64, ClientState>, String> {
-        let mut clients = self.clients.lock().map_err(|err| {
-            format!("ClientManager: failed to update snapshot: {}", err)
+    ) -> Result<HashMap<u64, ClientState>, ClientManagerError> {
+        let mut clients = self.clients.lock().map_err(|_| {
+            ClientManagerError::Poisoned
         })?;
 
         clients.insert(client.id, client.clone());
+
         Ok(clients.clone())
     }
 }
@@ -92,7 +96,7 @@ impl Drop for ClientCleanup {
                 println!("Client {} removed from registry", self.client_id);
             }
             Err(err) => {
-                eprintln!("Client cleanup failed: {}", err);
+                eprintln!("Client cleanup failed: {:?}", err);
             }
         }
     }
