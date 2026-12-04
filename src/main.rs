@@ -104,7 +104,7 @@ fn execute_command(
 
 
     if let Err(err) = clients.update(client_state) {
-        eprintln!("Failed to update client state: {}", err);
+        eprintln!("Failed to update client state: {:?}", err);
     }
 
     response
@@ -123,10 +123,10 @@ fn handle_client(
 
     let client_id = client_state.id;
 
-   if let Err(err) = clients.register(client_state.clone()) {
-       eprintln!("Failed to register client: {}", err);
-       return;
-   }
+    if let Err(err) = clients.register(client_state.clone()) {
+        eprintln!("Failed to register client: {:?}", err);
+        return;
+    }
 
     let _cleanup = ClientCleanup::new(
         client_id,

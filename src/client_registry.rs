@@ -21,9 +21,12 @@ impl ClientManager {
         }
     }
 
-    pub fn register(&self, client: ClientState) -> Result<(), String>{
-        let mut clients = self.clients.lock().map_err(|err| {
-            format!("ClientManager: failed to register client: {}", err)
+    pub fn register(
+        &self,
+        client: ClientState,
+    ) -> Result<(), ClientManagerError> {
+        let mut clients = self.clients.lock().map_err(|_| {
+            ClientManagerError::Poisoned
         })?;
 
         clients.insert(client.id, client);
@@ -31,9 +34,12 @@ impl ClientManager {
         Ok(())
     }
 
-    pub fn update(&self, client: &ClientState) -> Result<(), String> {
-        let mut clients = self.clients.lock().map_err(|err| {
-            format!("ClientManager: failed to update client: {}", err)
+    pub fn update(
+        &self,
+        client: &ClientState,
+    ) -> Result<(), ClientManagerError> {
+        let mut clients = self.clients.lock().map_err(|_| {
+            ClientManagerError::Poisoned
         })?;
 
         clients.insert(client.id, client.clone());
