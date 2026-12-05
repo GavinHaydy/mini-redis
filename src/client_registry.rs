@@ -6,14 +6,14 @@ use crate::command::ClientState;
 
 #[derive(Debug)]
 pub enum ClientManagerError {
-    Poisoned,
+    Poisoned(String),
 }
 
 impl std::fmt::Display for ClientManagerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ClientManagerError::Poisoned => {
-                write!(f, "ClientManager mutex is poisoned")
+            ClientManagerError::Poisoned(err) => {
+                write!(f, "ClientManager mutex is poisoned: {}", err)
             }
         }
     }
@@ -22,8 +22,8 @@ impl std::fmt::Display for ClientManagerError {
 impl std::error::Error for ClientManagerError {}
 
 impl <T>From<std::sync::PoisonError<T>> for ClientManagerError {
-    fn from(_: std::sync::PoisonError<T>) -> Self {
-        ClientManagerError::Poisoned
+    fn from(err: std::sync::PoisonError<T>) -> Self {
+        ClientManagerError::Poisoned(err.to_string())
     }
 }
 
