@@ -19,6 +19,14 @@ impl std::fmt::Display for ClientManagerError {
     }
 }
 
+impl std::error::Error for ClientManagerError {}
+
+impl <T>From<std::sync::PoisonError<T>> for ClientManagerError {
+    fn from(_: std::sync::PoisonError<T>) -> Self {
+        ClientManagerError::Poisoned
+    }
+}
+
 
 #[derive(Clone)]
 pub struct ClientManager {
@@ -36,9 +44,7 @@ impl ClientManager {
         &self,
         client: ClientState,
     ) -> Result<(), ClientManagerError> {
-        let mut clients = self.clients.lock().map_err(|_| {
-            ClientManagerError::Poisoned
-        })?;
+        let mut clients = self.clients.lock()?;
 
         clients.insert(client.id, client);
 
@@ -49,9 +55,7 @@ impl ClientManager {
         &self,
         client: &ClientState,
     ) -> Result<(), ClientManagerError> {
-        let mut clients = self.clients.lock().map_err(|_| {
-            ClientManagerError::Poisoned
-        })?;
+        let mut clients = self.clients.lock()?;
 
         clients.insert(client.id, client.clone());
 
@@ -63,9 +67,7 @@ impl ClientManager {
         &self,
         client_id: u64,
     ) -> Result<(), ClientManagerError> {
-        let mut clients = self.clients.lock().map_err(|_| {
-            ClientManagerError::Poisoned
-        })?;
+        let mut clients = self.clients.lock()?;
 
         clients.remove(&client_id);
 
@@ -76,9 +78,7 @@ impl ClientManager {
         &self,
         client: &ClientState,
     ) -> Result<HashMap<u64, ClientState>, ClientManagerError> {
-        let mut clients = self.clients.lock().map_err(|_| {
-            ClientManagerError::Poisoned
-        })?;
+        let mut clients = self.clients.lock()?;
 
         clients.insert(client.id, client.clone());
 
