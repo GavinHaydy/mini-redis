@@ -72,7 +72,7 @@ fn execute_command(
         match clients.snapshot_with_updated(client_state) {
             Ok(snapshot) => Some(snapshot),
             Err(err) => {
-                return RespValue::Error(format!("ERR {:?}", err));
+                return RespValue::Error(format!("ERR {}", err));
             }
         }
     } else {
@@ -104,7 +104,7 @@ fn execute_command(
 
 
     if let Err(err) = clients.update(client_state) {
-        eprintln!("Failed to update client state: {:?}", err);
+        eprintln!("Failed to update client state: {}", err);
     }
 
     response

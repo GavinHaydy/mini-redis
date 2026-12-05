@@ -9,6 +9,17 @@ pub enum ClientManagerError {
     Poisoned,
 }
 
+impl std::fmt::Display for ClientManagerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ClientManagerError::Poisoned => {
+                write!(f, "ClientManager mutex is poisoned")
+            }
+        }
+    }
+}
+
+
 #[derive(Clone)]
 pub struct ClientManager {
     clients: Arc<Mutex<HashMap<u64, ClientState>>>,
@@ -96,7 +107,7 @@ impl Drop for ClientCleanup {
                 println!("Client {} removed from registry", self.client_id);
             }
             Err(err) => {
-                eprintln!("Client cleanup failed: {:?}", err);
+                eprintln!("Client cleanup failed: {}", err);
             }
         }
     }
