@@ -6,7 +6,7 @@ use crate::command::ClientState;
 
 #[derive(Debug)]
 pub enum ClientManagerError {
-    Poisoned(String),
+    Poisoned(Box<dyn std::error::Error + Send + Sync>),
 }
 
 impl std::fmt::Display for ClientManagerError {
@@ -19,11 +19,19 @@ impl std::fmt::Display for ClientManagerError {
     }
 }
 
-impl std::error::Error for ClientManagerError {}
+impl std::error::Error for ClientManagerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ClientManagerError::Poisoned(err) => Some(err.as_ref()),
+        }
+    }
+}
 
 impl <T>From<std::sync::PoisonError<T>> for ClientManagerError {
     fn from(err: std::sync::PoisonError<T>) -> Self {
-        ClientManagerError::Poisoned(err.to_string())
+        let source = std::io::Error::other(err.to_string());
+
+        ClientManagerError::Poisoned(Box::new(source))
     }
 }
 
