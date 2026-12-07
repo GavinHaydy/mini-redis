@@ -35,6 +35,18 @@ impl <T>From<std::sync::PoisonError<T>> for ClientManagerError {
     }
 }
 
+impl ClientManagerError {
+    pub fn print_chain(&self) {
+        eprintln!("Error: {}", self);
+
+        let mut source = std::error::Error::source(self);
+
+        while let Some(err) = source {
+            eprintln!("Caused by: {}", err);
+            source = err.source();
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct ClientManager {
@@ -115,7 +127,8 @@ impl Drop for ClientCleanup {
                 println!("Client {} removed from registry", self.client_id);
             }
             Err(err) => {
-                eprintln!("Client cleanup failed: {}", err);
+                eprintln!("Client cleanup failed:");
+                err.print_chain();
             }
         }
     }
