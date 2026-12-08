@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::command::ClientState;
 
+type BoxedError = Box<dyn std::error::Error + Send + Sync>;
+
 #[derive(Debug)]
 pub enum ClientManagerError {
-    Poisoned(Box<dyn std::error::Error + Send + Sync>),
+    Poisoned(BoxedError),
 }
 
 impl std::fmt::Display for ClientManagerError {
