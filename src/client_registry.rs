@@ -108,13 +108,23 @@ impl ClientManager {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClientId(u64);
+
+impl ClientId {
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
+
 pub struct ClientCleanup {
-    client_id: u64,
+    client_id: ClientId,
     manager: ClientManager,
 }
 
 impl ClientCleanup {
-    pub fn new(client_id: u64, manager: ClientManager) -> Self {
+    pub fn new(client_id: ClientId, manager: ClientManager) -> Self {
         Self {
             client_id,
             manager,
