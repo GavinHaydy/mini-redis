@@ -8,7 +8,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
-use crate::client_registry::{ClientCleanup, ClientManager};
+use crate::client_registry::{ClientCleanup, ClientId, ClientManager};
 use crate::resp::RespValue;
 use crate::store::cleanup_expired;
 
@@ -129,7 +129,7 @@ fn handle_client(
     }
 
     let _cleanup = ClientCleanup::new(
-        client_id,
+        ClientId::new(client_id),
         clients.clone(),
         );
     

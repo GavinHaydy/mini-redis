@@ -6,6 +6,19 @@ use crate::command::ClientState;
 
 type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClientId(u64);
+
+impl ClientId {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn value(self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Debug)]
 pub enum ClientManagerError {
     Poisoned(BoxedError),
@@ -85,14 +98,9 @@ impl ClientManager {
     }
     
 
-    pub fn remove(
-        &self,
-        client_id: u64,
-    ) -> Result<(), ClientManagerError> {
+    pub fn remove(&self, client_id: ClientId) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
-
-        clients.remove(&client_id);
-
+        clients.remove(&client_id.value());
         Ok(())
     }
 
@@ -108,14 +116,7 @@ impl ClientManager {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ClientId(u64);
 
-impl ClientId {
-    pub fn value(self) -> u64 {
-        self.0
-    }
-}
 
 
 pub struct ClientCleanup {
@@ -136,7 +137,7 @@ impl Drop for ClientCleanup {
     fn drop(&mut self) {
         match self.manager.remove(self.client_id) {
             Ok(()) => {
-                println!("Client {} removed from registry", self.client_id);
+                println!("Client {:?} removed from registry", self.client_id);
             }
             Err(err) => {
                 eprintln!("Client cleanup failed:");
