@@ -13,10 +13,6 @@ impl ClientId {
     pub fn new(id: u64) -> Self {
         Self(id)
     }
-
-    pub fn value(self) -> u64 {
-        self.0
-    }
 }
 
 #[derive(Debug)]
@@ -65,7 +61,7 @@ impl ClientManagerError {
 
 #[derive(Clone)]
 pub struct ClientManager {
-    clients: Arc<Mutex<HashMap<u64, ClientState>>>,
+    clients: Arc<Mutex<HashMap<ClientId, ClientState>>>,
 }
 
 impl ClientManager {
@@ -81,7 +77,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(client.id, client);
+        clients.insert(ClientId::new(client.id), client);
 
         Ok(())
     }
@@ -92,7 +88,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(client.id, client.clone());
+        clients.insert(ClientId::new(client.id), client.clone());
 
         Ok(())
     }
@@ -100,17 +96,17 @@ impl ClientManager {
 
     pub fn remove(&self, client_id: ClientId) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
-        clients.remove(&client_id.value());
+        clients.remove(&client_id);
         Ok(())
     }
 
     pub fn snapshot_with_updated(
         &self,
         client: &ClientState,
-    ) -> Result<HashMap<u64, ClientState>, ClientManagerError> {
+    ) -> Result<HashMap<ClientId, ClientState>, ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(client.id, client.clone());
+        clients.insert(ClientId::new(client.id), client.clone());
 
         Ok(clients.clone())
     }
