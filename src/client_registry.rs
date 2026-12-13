@@ -15,6 +15,12 @@ impl ClientId {
     }
 }
 
+impl From<u64> for ClientId {
+    fn from(id: u64) -> Self {
+        Self(id)
+    }
+}
+
 #[derive(Debug)]
 pub enum ClientManagerError {
     Poisoned(BoxedError),
@@ -77,7 +83,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::new(client.id), client);
+        clients.insert(ClientId::from(client.id), client);
 
         Ok(())
     }
@@ -88,7 +94,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::new(client.id), client.clone());
+        clients.insert(ClientId::from(client.id), client.clone());
 
         Ok(())
     }
@@ -106,7 +112,7 @@ impl ClientManager {
     ) -> Result<HashMap<ClientId, ClientState>, ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::new(client.id), client.clone());
+        clients.insert(ClientId::from(client.id), client.clone());
 
         Ok(clients.clone())
     }

@@ -129,7 +129,7 @@ fn handle_client(
     }
 
     let _cleanup = ClientCleanup::new(
-        ClientId::new(client_id),
+        ClientId::from(client_id),
         clients.clone(),
         );
     
