@@ -9,11 +9,7 @@ type BoxedError = Box<dyn std::error::Error + Send + Sync>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClientId(u64);
 
-impl ClientId {
-    pub fn new(id: u64) -> Self {
-        Self(id)
-    }
-}
+impl ClientId {}
 
 impl From<u64> for ClientId {
     fn from(id: u64) -> Self {
@@ -83,7 +79,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::from(client.id), client);
+        clients.insert(client.id.into(), client);
 
         Ok(())
     }
@@ -94,7 +90,7 @@ impl ClientManager {
     ) -> Result<(), ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::from(client.id), client.clone());
+        clients.insert(client.id.into(), client.clone());
 
         Ok(())
     }
@@ -112,7 +108,7 @@ impl ClientManager {
     ) -> Result<HashMap<ClientId, ClientState>, ClientManagerError> {
         let mut clients = self.clients.lock()?;
 
-        clients.insert(ClientId::from(client.id), client.clone());
+        clients.insert(client.id.into(), client.clone());
 
         Ok(clients.clone())
     }
