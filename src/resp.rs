@@ -141,10 +141,18 @@ pub fn parse_bulk_string(input: &[u8]) -> Result<Option<(Vec<u8>, usize)>, Strin
         .parse()
         .map_err(|_| "invalid length".to_string())?;
 
-    let data_start = pos + 2;
-    let data_end = data_start + len;
+    const MAX_BULK_STRING_LEN: usize = 64 * 1024 * 1024;
+    if len > MAX_BULK_STRING_LEN {
+        return Err("bulk string exceeds maximum size".to_string());
+    }
 
-    if input.len() < data_end + 2 {
+    let data_start = pos + 2;
+    let data_end = data_start.checked_add(len)
+        .ok_or_else(|| "invalid length".to_string())?;
+    let frame_end = data_end.checked_add(2)
+        .ok_or_else(|| "invalid length".to_string())?;
+
+    if input.len() < frame_end {
         return Ok(None);
     }
 
@@ -154,7 +162,7 @@ pub fn parse_bulk_string(input: &[u8]) -> Result<Option<(Vec<u8>, usize)>, Strin
 
     let data = input[data_start..data_end].to_vec();
 
-    let consumed = data_end + 2;
+    let consumed = frame_end;
 
     Ok(Some((data, consumed)))
 }
@@ -203,16 +211,21 @@ pub fn parse_array(
         .map_err(|_| "invalid array length".to_string())?;
 
     let mut offset = pos + 2;
+    // Even the shortest RESP values occupy three bytes, so reject impossible
+    // counts before allocating based on untrusted input.
+    if count > input.len().saturating_sub(pos + 2) / 3 {
+        return Ok(None);
+    }
     let mut values = Vec::with_capacity(count);
 
     for _ in 0..count {
         let remaining = &input[offset..];
 
-        let Some((value, consumed)) = parse_bulk_string(remaining)? else {
+        let Some((value, consumed)) = parse(remaining)? else {
             return Ok(None);
         };
 
-        values.push(RespValue::BulkString(Some(value)));
+        values.push(value);
 
         offset += consumed;
     }

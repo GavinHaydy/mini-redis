@@ -59,7 +59,7 @@ fn parse_redis_command(
 
 fn execute_command(
     command: command::Command,
-    db: &Arc<Mutex<store::Db>>,
+    db: &Arc<Mutex<Vec<store::Db>>>,
     client_state: &mut command::ClientState,
     clients: &ClientManager,
 ) -> RespValue {
@@ -82,9 +82,12 @@ fn execute_command(
 
     let response = {
         match db.lock(){
-            Ok(mut db) => {
+            Ok(mut databases) => {
+                let Some(db) = databases.get_mut(client_state.db_index) else {
+                    return RespValue::Error("ERR DB index is out of range".to_string());
+                };
                 match command.execute(
-                    &mut db,
+                    db,
                     client_state,
                     clients_snapshot.as_ref(),
                 ){
@@ -112,7 +115,7 @@ fn execute_command(
 
 fn handle_client(
     mut stream: TcpStream,
-    db: Arc<Mutex<store::Db>>,
+    db: Arc<Mutex<Vec<store::Db>>>,
     clients: ClientManager,
 ) {
     let mut client_state = command::ClientState::new();
@@ -196,9 +199,15 @@ fn handle_client(
 }
 
 fn main() {
-    let listener = TcpListener::bind("127.0.0.1:6379").unwrap();
+    let host = std::env::var("MINI_REDIS_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let port = std::env::var("MINI_REDIS_PORT").unwrap_or_else(|_| "6379".to_string());
+    let address = format!("{host}:{port}");
+    let listener = TcpListener::bind(&address)
+        .unwrap_or_else(|error| panic!("failed to bind {address}: {error}"));
 
-    let db = Arc::new(Mutex::new(store::Db::new()));
+    let db = Arc::new(Mutex::new(
+        (0..8).map(|_| store::Db::new()).collect::<Vec<_>>(),
+    ));
     let clients = ClientManager::new();
 
     // clean expired keys
@@ -215,7 +224,7 @@ fn main() {
                         break ;
                     }
                 };
-                cleanup_expired(&mut  db)
+                db.iter_mut().map(cleanup_expired).sum::<usize>()
             };
             if remove > 0 {
                 println!("Cleaned up {}  expired keys", remove);
@@ -223,7 +232,7 @@ fn main() {
         }
     });
 
-    println!("Mini Redis listening on 127.0.0.1:6379");
+    println!("Mini Redis listening on {address}");
 
     for stream in listener.incoming() {
         match stream {

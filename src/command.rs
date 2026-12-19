@@ -11,7 +11,7 @@ pub enum Command {
     Get(String),
     MSet(Vec<(String, String)>),
     MGet(Vec<String>),
-    Del(String),
+    Del(Vec<String>),
     Ping,
     Info(Option<String>),
     Hello(u8),
@@ -35,7 +35,7 @@ pub enum Command {
     SAdd(String, Vec<String>),
     SIsMember(String, String),
     SMembers(String),
-    SRem(String, String),
+    SRem(String, Vec<String>),
     SCard(String),
     SInter(String, String),
     SUnion(String, String),
@@ -47,7 +47,11 @@ pub enum Command {
     SUnionStore(String, String, String),
     SDiffStore(String, String, String),
     Keys(String),
+    Type(String),
+    Scan(u64, Option<String>, usize),
     FlushDB,
+    Select(usize),
+    ConfigGetDatabases,
     HSet(String, Vec<(String, String)>),
     HGet(String, String),
     HDel(String, Vec<String>),
@@ -63,6 +67,7 @@ pub enum Command {
 #[derive(Clone)]
 pub struct ClientState {
     pub id: u64,
+    pub db_index: usize,
     pub addr: Option<String>,
     pub laddr: Option<String>,
     pub name: Option<String>,
@@ -80,6 +85,7 @@ impl ClientState {
 
         Self {
             id: NEXT_CLIENT_ID.fetch_add(1, Ordering::Relaxed),
+            db_index: 0,
             name: None,
             addr: None,
             laddr: None,
@@ -535,13 +541,12 @@ impl Command {
             }
 
             "DEL" => {
-                if values.len() != 2 {
+                if values.len() < 2 {
                     return Err("ERR wrong number of arguments for 'del' command".to_string());
                 }
-
-                let key = value_to_string(&values[1])?;
-
-                Ok(Command::Del(key))
+                let keys = values[1..].iter().map(value_to_string)
+                    .collect::<Result<Vec<String>, String>>()?;
+                Ok(Command::Del(keys))
             }
 
             "EXPIRE" => {
@@ -737,16 +742,17 @@ impl Command {
             }
 
             "SREM" => {
-                if values.len() != 3 {
+                if values.len() < 3 {
                     return Err(
                         "ERR wrong number of arguments for 'srem' command".to_string(),
                     );
                 }
 
                 let key = value_to_string(&values[1])?;
-                let member = value_to_string(&values[2])?;
+                let members = values[2..].iter().map(value_to_string)
+                    .collect::<Result<Vec<String>, String>>()?;
 
-                Ok(Command::SRem(key, member))
+                Ok(Command::SRem(key, members))
             }
 
             "SCARD" => {
@@ -888,6 +894,45 @@ impl Command {
                 Ok(Command::Keys(pattern))
             }
 
+            "SCAN" => {
+                if values.len() < 2 {
+                    return Err("ERR wrong number of arguments for 'scan' command".to_string());
+                }
+                let cursor = value_to_string(&values[1])?
+                    .parse::<u64>()
+                    .map_err(|_| "ERR invalid cursor".to_string())?;
+                let mut pattern = None;
+                let mut count = 10usize;
+                let mut index = 2;
+                while index < values.len() {
+                    let option = value_to_string(&values[index])?.to_uppercase();
+                    index += 1;
+                    match option.as_str() {
+                        "MATCH" if index < values.len() => {
+                            pattern = Some(value_to_string(&values[index])?);
+                            index += 1;
+                        }
+                        "COUNT" if index < values.len() => {
+                            count = value_to_string(&values[index])?.parse::<usize>()
+                                .map_err(|_| "ERR value is not an integer or out of range".to_string())?;
+                            if count == 0 {
+                                return Err("ERR COUNT must be > 0".to_string());
+                            }
+                            index += 1;
+                        }
+                        _ => return Err("ERR syntax error".to_string()),
+                    }
+                }
+                Ok(Command::Scan(cursor, pattern, count))
+            }
+
+            "TYPE" => {
+                if values.len() != 2 {
+                    return Err("ERR wrong number of arguments for 'type' command".to_string());
+                }
+                Ok(Command::Type(value_to_string(&values[1])?))
+            }
+
             "FLUSHDB" => {
                 if values.len() != 1 {
                     return Err(
@@ -895,6 +940,29 @@ impl Command {
                     );
                 }
                 Ok(Command::FlushDB)
+            }
+
+            "SELECT" => {
+                if values.len() != 2 {
+                    return Err("ERR wrong number of arguments for 'select' command".to_string());
+                }
+                let index = value_to_string(&values[1])?
+                    .parse::<usize>()
+                    .map_err(|_| "ERR DB index is out of range".to_string())?;
+                if index >= 8 {
+                    return Err("ERR DB index is out of range".to_string());
+                }
+                Ok(Command::Select(index))
+            }
+
+            "CONFIG" => {
+                if values.len() != 3
+                    || value_to_string(&values[1])?.to_uppercase() != "GET"
+                    || value_to_string(&values[2])?.to_lowercase() != "databases"
+                {
+                    return Err("ERR unsupported CONFIG subcommand".to_string());
+                }
+                Ok(Command::ConfigGetDatabases)
             }
 
             "HSET" => {
@@ -1152,22 +1220,13 @@ impl Command {
                 Ok(RespValue::Array(values))
             }
 
-            Command::Del(key) => {
-                let expired = match db.get(&key) {
-                    Some(entry) => match entry.expires_at {
-                        Some(expires_at) => Instant::now() >= expires_at,
-                        None => false,
-                    },
-                    None => false,
-                };
-
-                if expired {
-                    db.remove(&key);
-                    Ok(RespValue::Integer(0))
-                } else {
-                    let deleted = db.remove(&key).is_some();
-                    Ok(RespValue::Integer(if deleted { 1 } else { 0 }))
+            Command::Del(keys) => {
+                let mut deleted = 0;
+                for key in keys {
+                    remove_expired(db, &key);
+                    deleted += usize::from(db.remove(&key).is_some());
                 }
+                Ok(RespValue::Integer(deleted as i64))
             }
 
             Command::ClientSetInfo(key, value) => {
@@ -1209,12 +1268,13 @@ impl Command {
                         let idle = client.last_active_at.elapsed().as_secs();
 
                         format!(
-                            "id={} addr={}  laddr={} age={} idle={} name={} lib-name={} lib-ver={}",
+                            "id={} addr={} laddr={} age={} idle={} db={} name={} lib-name={} lib-ver={}",
                             client.id,
                             client.addr.as_deref().unwrap_or(""),
                             client.laddr.as_deref().unwrap_or(""),
                             age,
                             idle,
+                            client.db_index,
                             client.name.as_deref().unwrap_or(""),
                             client.lib_name.as_deref().unwrap_or(""),
                             client.lib_ver.as_deref().unwrap_or("")
@@ -1226,14 +1286,16 @@ impl Command {
                 Ok(RespValue::BulkString(Some(result.into_bytes())))
             }
 
-            Command::Expire(key, seconds) => Ok(match db.get_mut(&key) {
-                Some(entry) => {
-                    entry.expires_at = Some(Instant::now() + Duration::from_secs(seconds));
-
-                    RespValue::Integer(1)
-                }
-                None => RespValue::Integer(0),
-            }),
+            Command::Expire(key, seconds) => {
+                remove_expired(db, &key);
+                Ok(match db.get_mut(&key) {
+                    Some(entry) => {
+                        entry.expires_at = Some(Instant::now() + Duration::from_secs(seconds));
+                        RespValue::Integer(1)
+                    }
+                    None => RespValue::Integer(0),
+                })
+            }
 
             Command::ClientSetName(name) => {
                 client.name = Some(name);
@@ -1272,7 +1334,8 @@ impl Command {
                     }
                 };
 
-                let number = number + 1;
+                let number = number.checked_add(1)
+                    .ok_or_else(|| "ERR increment or decrement would overflow".to_string())?;
 
                 entry.value = Value::String(number.to_string());
 
@@ -1363,13 +1426,13 @@ impl Command {
                         let len = list.len() as i64;
 
                         let start = if start < 0 {
-                            (len + start).max(0)
+                            len.saturating_add(start).max(0)
                         } else {
                             start
                         };
 
                         let stop = if stop < 0 {
-                            len + stop
+                            len.saturating_add(stop)
                         } else {
                             stop
                         };
@@ -1485,17 +1548,19 @@ impl Command {
                 }
             }
 
-            Command::SRem(key, member) => {
+            Command::SRem(key, members) => {
                 remove_expired(db, &key);
 
-                let removed = match get_set_mut(db, &key)? {
-                    Some(set) => set.remove(&member),
-                    None => false,
-                };
+                let mut removed = 0;
+                if let Some(set) = get_set_mut(db, &key)? {
+                    for member in members {
+                        removed += usize::from(set.remove(&member));
+                    }
+                }
 
                 remove_empty_set(db, &key);
 
-                Ok(RespValue::Integer(if removed { 1 } else { 0 }))
+                Ok(RespValue::Integer(removed as i64))
             }
 
             Command::SCard(key) => {
@@ -1838,11 +1903,54 @@ impl Command {
                 Ok(RespValue::Array(keys))
             }
 
+            Command::Scan(cursor, pattern, count) => {
+                cleanup_expired(db);
+                let mut keys: Vec<String> = db.keys()
+                    .filter(|key| pattern.as_deref().map_or(true, |p| key_matches(key, p)))
+                    .cloned()
+                    .collect();
+                keys.sort();
+
+                let start = usize::try_from(cursor).unwrap_or(usize::MAX).min(keys.len());
+                let end = start.saturating_add(count).min(keys.len());
+                let next_cursor = if end >= keys.len() { 0 } else { end as u64 };
+                let values = keys[start..end].iter()
+                    .map(|key| RespValue::BulkString(Some(key.as_bytes().to_vec())))
+                    .collect();
+
+                Ok(RespValue::Array(vec![
+                    RespValue::BulkString(Some(next_cursor.to_string().into_bytes())),
+                    RespValue::Array(values),
+                ]))
+            }
+
+            Command::Type(key) => {
+                remove_expired(db, &key);
+                let type_name = match db.get(&key).map(|entry| &entry.value) {
+                    Some(Value::String(_)) => "string",
+                    Some(Value::List(_)) => "list",
+                    Some(Value::Set(_)) => "set",
+                    Some(Value::Hash(_)) => "hash",
+                    None => "none",
+                };
+                Ok(RespValue::SimpleString(type_name.to_string()))
+            }
+
             Command::FlushDB => {
                 db.clear();
 
                 Ok(RespValue::SimpleString("OK".to_string()))
             }
+
+            Command::Select(index) => {
+                client.db_index = index;
+                Ok(RespValue::SimpleString("OK".to_string()))
+            }
+
+            Command::ConfigGetDatabases => Ok(RespValue::Array(vec![
+                RespValue::BulkString(Some(b"databases".to_vec())),
+                RespValue::BulkString(Some(b"8".to_vec())),
+            ])),
 
             Command::HSet(key, fields) => {
                 remove_expired(db, &key);
