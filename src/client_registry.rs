@@ -17,6 +17,15 @@ impl From<u64> for ClientId {
     }
 }
 
+impl TryFrom<&str> for ClientId {
+    type Error = std::num::ParseIntError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        let id = value.parse::<u64>()?;
+        Ok(Self(id))
+    }
+}
+
 #[derive(Debug)]
 pub enum ClientManagerError {
     Poisoned(BoxedError),
